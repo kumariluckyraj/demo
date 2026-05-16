@@ -6,17 +6,11 @@ import { createMCQPrompt } from "@/lib/prompt";
 
 export async function POST(req: Request) {
     try {
-
         const formData = await req.formData();
 
-        const file = formData.get(
-            "file"
-        ) as File;
-
+        const file = formData.get("file") as File;
         const instructions =
-            (formData.get(
-                "instructions"
-            ) as string) || "";
+            (formData.get("instructions") as string) || "";
 
         if (!file) {
             return NextResponse.json(
@@ -28,172 +22,127 @@ export async function POST(req: Request) {
             );
         }
 
-        const arrayBuffer =
-            await file.arrayBuffer();
+        // =========================
+        // PDF PARSE
+        // =========================
+        const arrayBuffer = await file.arrayBuffer();
 
         const parser = new PDFParse({
-            data: new Uint8Array(
-                arrayBuffer
-            ),
+            data: new Uint8Array(arrayBuffer),
         });
 
-        const textResult =
-            await parser.getText();
+        const textResult = await parser.getText();
+        const extractedText = textResult.text;
 
-        const extractedText =
-            textResult.text;
-
-
-        const limitedText =
-            extractedText.slice(0, 30000);
+        const limitedText = extractedText.slice(0, 30000);
 
 
-        const prompt = createMCQPrompt(
-            limitedText,
-            instructions
-        );
+        const prompt = createMCQPrompt(limitedText, instructions);
 
 
-        const completion =
-            await groq.chat.completions.create(
+        const completion = await groq.chat.completions.create({
+            model: "llama-3.3-70b-versatile",
+            messages: [
                 {
-                    model:
-                        "llama-3.3-70b-versatile",
+                    role: "user",
+                    content: prompt,
+                },
+            ],
+            temperature: 0.2,
+            response_format: {
+                type: "json_object",
+            },
+        });
 
-                    messages: [
-                        {
-                            role: "user",
-                            content: prompt,
-                        },
-                    ],
-
-                    temperature: 0.2,
-
-                    response_format: {
-                        type: "json_object",
-                    },
-                }
-            );
-
-        const response =
-            completion.choices[0]?.message
-                ?.content;
+        const response = completion.choices[0]?.message?.content;
 
         if (!response) {
-            throw new Error(
-                "No AI response"
-            );
+            throw new Error("No AI response");
         }
+
 
         let parsed: any;
 
         try {
             parsed = JSON.parse(response);
         } catch (error) {
-            console.error(
-                "JSON Parse Failed"
-            );
-
+            console.error("JSON Parse Failed");
             console.log(response);
 
             return NextResponse.json(
                 {
                     success: false,
-                    message:
-                        "Invalid AI JSON",
+                    message: "Invalid AI JSON",
                 },
                 { status: 500 }
             );
         }
 
-        if (
-            !Array.isArray(parsed.questions)
-        ) {
-            parsed.questions = [];
-        }
+
+        const fullQA = Array.isArray(parsed.fullQA)
+            ? parsed.fullQA
+            : [];
+
+        const uniqueQA = Array.isArray(parsed.uniqueQA)
+            ? parsed.uniqueQA
+            : [];
 
 
-        const normalizedQuestions =
-            parsed.questions.map(
-                (
-                    mcq: any,
-                    index: number
-                ) => ({
-                    question:
-                        mcq.question ||
-                        `Question ${index + 1
-                        }`,
+        const normalize = (mcq: any, index: number) => ({
+            question: mcq.question || `Question ${index + 1}`,
 
-                    options: {
-                        A:
-                            mcq.options?.A ||
-                            "Option A",
+            options: {
+                A: mcq.options?.A || "Option A",
+                B: mcq.options?.B || "Option B",
+                C: mcq.options?.C || "Option C",
+                D: mcq.options?.D || "Option D",
+            },
 
-                        B:
-                            mcq.options?.B ||
-                            "Option B",
+            correctAnswer: mcq.correctAnswer || "A",
 
-                        C:
-                            mcq.options?.C ||
-                            "Option C",
+            explanation:
+                mcq.explanation ||
+                mcq.solution ||
+                mcq.reason ||
+                "No explanation available.",
 
-                        D:
-                            mcq.options?.D ||
-                            "Option D",
-                    },
+            metadata: {
+                pageNumber: mcq.metadata?.pageNumber || 1,
+                topic: mcq.metadata?.topic || "General",
+                unit: mcq.metadata?.unit || "Unknown",
+            },
+        });
 
-                    correctAnswer:
-                        mcq.correctAnswer ||
-                        "A",
 
-                    explanation:
-                        mcq.explanation ||
-                        mcq.solution ||
-                        mcq.reason ||
-                        "No explanation available.",
-
-                    metadata: {
-                        pageNumber:
-                            mcq.metadata
-                                ?.pageNumber || 1,
-
-                        topic:
-                            mcq.metadata?.topic ||
-                            "General",
-
-                        unit:
-                            mcq.metadata?.unit ||
-                            "Unknown",
-                    },
-                })
-            );
-
-        const uniqueQuestions =
-            normalizedQuestions.filter(
-                (
-                    question: any,
-                    index: number,
-                    self: any[]
-                ) =>
+        const removeDuplicates = (arr: any[]) =>
+            arr.filter(
+                (item, index, self) =>
                     index ===
                     self.findIndex(
                         (q) =>
-                            q.question.trim() ===
-                            question.question.trim()
+                            q.question.trim() === item.question.trim()
                     )
             );
+
+        const normalizedFullQA = removeDuplicates(
+            fullQA.map(normalize)
+        );
+
+        const normalizedUniqueQA = removeDuplicates(
+            uniqueQA.map(normalize)
+        );
+
 
         return NextResponse.json({
             success: true,
 
-            totalPages:
-                textResult.total,
+            totalPages: textResult.total,
+
+            fullQA: normalizedFullQA,
+            uniqueQA: normalizedUniqueQA,
 
             totalQuestions:
-                uniqueQuestions.length,
-
-            questions:
-                uniqueQuestions,
+                normalizedFullQA.length + normalizedUniqueQA.length,
         });
     } catch (error) {
         console.error(error);
@@ -201,9 +150,7 @@ export async function POST(req: Request) {
         return NextResponse.json(
             {
                 success: false,
-                message:
-                    "Failed to process PDF",
-
+                message: "Failed to process PDF",
                 error:
                     error instanceof Error
                         ? error.message

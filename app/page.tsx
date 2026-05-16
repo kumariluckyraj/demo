@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -5,11 +6,13 @@ import { useRouter } from "next/navigation";
 
 export default function LandingPage() {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [scrollY, setScrollY] = useState(0);
   const heroRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    setMounted(true);
     const handleMouse = (e: MouseEvent) => {
       setMousePos({ x: e.clientX, y: e.clientY });
     };
@@ -22,8 +25,8 @@ export default function LandingPage() {
     };
   }, []);
 
-  const parallaxX = typeof window !== "undefined" ? (mousePos.x / window.innerWidth - 0.5) * 20 : 0;
-  const parallaxY = typeof window !== "undefined" ? (mousePos.y / window.innerHeight - 0.5) * 20 : 0;
+  const parallaxX = mounted ? (mousePos.x / window.innerWidth - 0.5) * 20 : 0;
+  const parallaxY = mounted ? (mousePos.y / window.innerHeight - 0.5) * 20 : 0;
 
   return (
     <>
@@ -601,7 +604,8 @@ export default function LandingPage() {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          flex-wrap: gap;
+          flex-wrap: wrap;
+          gap: 16px;
         }
 
         .footer-logo {
@@ -646,14 +650,12 @@ export default function LandingPage() {
       `}</style>
 
 
-      <div
-        className="cursor"
-        style={{ left: mousePos.x, top: mousePos.y }}
-      />
-      <div
-        className="cursor-ring"
-        style={{ left: mousePos.x, top: mousePos.y }}
-      />
+      {mounted && (
+        <>
+          <div className="cursor" style={{ left: mousePos.x, top: mousePos.y }} />
+          <div className="cursor-ring" style={{ left: mousePos.x, top: mousePos.y }} />
+        </>
+      )}
 
 
       <nav>
@@ -668,6 +670,7 @@ export default function LandingPage() {
 
       <section className="hero" ref={heroRef}>
         <div className="hero-bg-grid" />
+
 
         <div
           className="hero-blob blob-1"

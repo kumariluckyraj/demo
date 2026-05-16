@@ -3,6 +3,7 @@
 import { useState } from "react";
 import MCQCard from "../components/MCQCard";
 import DownloadButton from "../components/DownloadButton";
+
 export default function HomePage() {
     const [file, setFile] = useState<File | null>(null);
     const [instructions, setInstructions] = useState("");
@@ -10,8 +11,7 @@ export default function HomePage() {
     const [data, setData] = useState<any>(null);
     const [error, setError] = useState("");
 
-
-    const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
+    const [userAnswers, setUserAnswers] = useState<Record<string, string>>({});
     const [score, setScore] = useState<any>(null);
     const [scoreLoading, setScoreLoading] = useState(false);
 
@@ -40,23 +40,53 @@ export default function HomePage() {
     };
 
 
-    const handleAnswer = (index: number, answer: string) => {
-        setUserAnswers((prev) => ({ ...prev, [index]: answer }));
+    const handleAnswer = (key: string, answer: string) => {
+        setUserAnswers((prev) => ({ ...prev, [key]: answer }));
     };
 
+    const fullQA: any[] = data?.fullQA ?? [];
+    const uniqueQA: any[] = data?.uniqueQA ?? [];
+    const allQuestions = [
+        ...fullQA.map((q: any, i: number) => ({ ...q, _key: `full-${i}` })),
+        ...uniqueQA.map((q: any, i: number) => ({ ...q, _key: `unique-${i}` })),
+    ];
+    const totalCount = allQuestions.length;
+    const answeredCount = Object.keys(userAnswers).length;
+    const allAnswered = totalCount > 0 && answeredCount === totalCount;
 
     const handleSubmit = async () => {
         setScoreLoading(true);
         try {
+
+            const fullQAAnswers: Record<number, string> = {};
+            const uniqueQAAnswers: Record<number, string> = {};
+
+            Object.entries(userAnswers).forEach(([key, answer]) => {
+                if (key.startsWith("full-")) {
+                    const index = parseInt(key.replace("full-", ""));
+                    fullQAAnswers[index] = answer;
+                } else if (key.startsWith("unique-")) {
+                    const index = parseInt(key.replace("unique-", ""));
+                    uniqueQAAnswers[index] = answer;
+                }
+            });
+
             const res = await fetch("/api/score", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ questions: data.questions, userAnswers }),
+                body: JSON.stringify({
+                    fullQA,
+                    uniqueQA,
+                    userAnswers: {
+                        fullQA: fullQAAnswers,
+                        uniqueQA: uniqueQAAnswers,
+                    },
+                }),
             });
+
             const json = await res.json();
             if (!json.success) throw new Error(json.message);
             setScore(json);
-
             setTimeout(() => document.getElementById("score-section")?.scrollIntoView({ behavior: "smooth" }), 100);
         } catch (err: any) {
             setError(err.message || "Score calculation failed");
@@ -65,9 +95,7 @@ export default function HomePage() {
         }
     };
 
-    const answeredCount = Object.keys(userAnswers).length;
-    const totalCount = data?.questions?.length ?? 0;
-    const allAnswered = totalCount > 0 && answeredCount === totalCount;
+    const hasQuestions = totalCount > 0;
 
     return (
         <main className="min-h-screen bg-gradient-to-br from-slate-100 via-white to-slate-200">
@@ -163,13 +191,14 @@ export default function HomePage() {
                 )}
 
 
-                {data?.questions && data.questions.length > 0 && (
-                    <section className="space-y-8">
+                {hasQuestions && (
+                    <section className="space-y-12">
+
 
                         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
                             <div>
                                 <h2 className="text-4xl font-black text-gray-900">Generated MCQs</h2>
-                                <p className="mt-2 text-gray-600 text-lg">Unique conceptual questions generated from your PDF.</p>
+                                <p className="mt-2 text-gray-600 text-lg">Conceptual questions from your PDF — {fullQA.length} standard + {uniqueQA.length} unique.</p>
                             </div>
                             <div className="flex flex-wrap gap-4">
                                 <div className="bg-black text-white px-6 py-3 rounded-2xl font-bold shadow-md">
@@ -178,32 +207,67 @@ export default function HomePage() {
                                 <div className="bg-blue-600 text-white px-6 py-3 rounded-2xl font-bold shadow-md">
                                     {data?.totalPages} Pages
                                 </div>
-
                                 <div className="bg-gray-100 text-gray-700 px-6 py-3 rounded-2xl font-bold shadow-md">
                                     {answeredCount}/{totalCount} Answered
                                 </div>
-
-                                <DownloadButton
-                                    questions={data.questions}
-                                    title="MCQ Questions"
-                                />
-
+                                <DownloadButton questions={allQuestions} title="MCQ Questions" />
                             </div>
                         </div>
 
 
-                        <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-                            {data.questions.map((mcq: any, index: number) => (
-                                <MCQCard
-                                    key={index}
-                                    mcq={mcq}
-                                    index={index}
-                                    onAnswer={(answer: string) => handleAnswer(index, answer)}
+                        {fullQA.length > 0 && (
+                            <div className="space-y-6">
+                                <div className="flex items-center gap-4">
+                                    <div className="h-px flex-1 bg-gray-200" />
+                                    <span className="bg-black text-white px-5 py-2 rounded-full text-sm font-bold tracking-wide whitespace-nowrap">
+                                        📋 Full Q&amp;A — {fullQA.length} Questions
+                                    </span>
+                                    <div className="h-px flex-1 bg-gray-200" />
+                                </div>
+                                <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                                    {fullQA.map((mcq: any, index: number) => {
+                                        const key = `full-${index}`;
+                                        return (
+                                            <MCQCard
+                                                key={key}
+                                                mcq={mcq}
+                                                index={index}
+                                                onAnswer={(answer: string) => handleAnswer(key, answer)}
+                                                locked={!!score}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
 
-                                    locked={!!score}
-                                />
-                            ))}
-                        </div>
+
+                        {uniqueQA.length > 0 && (
+                            <div className="space-y-6">
+                                <div className="flex items-center gap-4">
+                                    <div className="h-px flex-1 bg-gray-200" />
+                                    <span className="bg-blue-600 text-white px-5 py-2 rounded-full text-sm font-bold tracking-wide whitespace-nowrap">
+                                        ✨ Unique Q&amp;A — {uniqueQA.length} Questions
+                                    </span>
+                                    <div className="h-px flex-1 bg-gray-200" />
+                                </div>
+                                <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                                    {uniqueQA.map((mcq: any, index: number) => {
+                                        const key = `unique-${index}`;
+                                        return (
+                                            <MCQCard
+                                                key={key}
+                                                mcq={mcq}
+
+                                                index={fullQA.length + index}
+                                                onAnswer={(answer: string) => handleAnswer(key, answer)}
+                                                locked={!!score}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
 
 
                         {!score && (
@@ -235,13 +299,11 @@ export default function HomePage() {
                             <h2 className="mt-4 text-4xl font-black text-gray-900">Your Score</h2>
                             <p className="mt-2 text-gray-500 text-lg">Here's how you did on the quiz</p>
 
-
                             <div className="mt-8 inline-flex items-center justify-center w-40 h-40 rounded-full border-8 border-black">
                                 <span className="text-4xl font-black text-gray-900">
                                     {Math.round(score.score.percentage)}%
                                 </span>
                             </div>
-
 
                             <div className="mt-8 grid grid-cols-3 gap-4 max-w-md mx-auto">
                                 <div className="bg-gray-50 rounded-2xl p-4">
@@ -277,7 +339,6 @@ export default function HomePage() {
                                             : "Keep practicing! Read through the explanations carefully."}
                             </p>
 
-
                             <button
                                 onClick={() => { setData(null); setScore(null); setUserAnswers({}); setFile(null); }}
                                 className="mt-8 bg-black hover:bg-gray-800 text-white px-10 py-4 rounded-3xl text-lg font-bold transition-all shadow-lg"
@@ -288,7 +349,6 @@ export default function HomePage() {
                     </section>
                 )}
 
-
                 {!loading && !data && !error && (
                     <section className="bg-white border border-gray-200 rounded-3xl shadow-lg p-16 text-center">
                         <div className="text-7xl">🧠</div>
@@ -298,6 +358,7 @@ export default function HomePage() {
                         </p>
                     </section>
                 )}
+
             </div>
         </main>
     );

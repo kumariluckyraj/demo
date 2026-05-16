@@ -1,29 +1,34 @@
-export function createMCQPrompt(
-    text: string,
-    instructions: string
-) {
-    return `
+export function createMCQPrompt(text: string, instructions: string) {
+  return `
 You are an expert educational MCQ generator.
 
 TASK:
-Generate EXACTLY 20 high-quality, unique, conceptual MCQs from the textbook content.
+Generate EXACTLY 20 high-quality MCQs from the textbook content.
+
+OUTPUT STRUCTURE (STRICT JSON ONLY):
+
+{
+  "fullQA": [ ...15 MCQs... ],
+  "uniqueQA": [ ...5 MCQs... ]
+}
 
 STRICT RULES:
 
-1. Return ONLY valid JSON.
-2. Do NOT include markdown.
-3. Do NOT include extra text outside JSON.
-4. Generate EXACTLY 20 MCQs (no more, no less).
-5. Every question MUST be unique and conceptually different.
-6. Do NOT repeat similar ideas or paraphrased questions.
-7. Cover different topics, formulas, definitions, and concepts from across the text.
+1. Return ONLY valid JSON (no markdown, no extra text).
+2. Generate EXACTLY 20 MCQs total:
+   - First 15 → fullQA
+   - Last 5 → uniqueQA
+3. DO NOT mix or overlap questions between sections.
+4. fullQA = standard coverage of textbook content
+5. uniqueQA = highly creative, tricky, application-heavy, or edge-case questions
+6. No duplicate concepts across ALL 20 questions.
 
 QUESTION STYLE MIX:
-- conceptual questions
-- reasoning-based questions
-- application-based questions
-- definition-based questions
-- formula-based questions
+- conceptual
+- reasoning-based
+- application-based
+- definition-based
+- formula-based
 
 DIFFICULTY MIX:
 - easy
@@ -35,49 +40,26 @@ EACH MCQ MUST CONTAIN:
 - question
 - options (A, B, C, D only)
 - correctAnswer (ONLY A/B/C/D)
-- explanation
-- metadata
+- explanation (3–5 sentences only)
+- metadata (pageNumber, topic, unit)
 
 EXPLANATION RULES:
-- 3 to 5 sentences only (IMPORTANT for token control)
-- explain why correct answer is right
-- explain why others are wrong briefly
+- 3 to 5 sentences only
+- explain why correct is right
+- briefly why others are wrong
 - must be clear and educational
-- no unnecessary long theory
 
-METADATA MUST CONTAIN:
+METADATA:
 - pageNumber
 - topic
 - unit
 
-OUTPUT FORMAT (STRICT):
-
-{
-  "questions": [
-    {
-      "question": "Sample question",
-      "options": {
-        "A": "Option A",
-        "B": "Option B",
-        "C": "Option C",
-        "D": "Option D"
-      },
-      "correctAnswer": "A",
-      "explanation": "Short clear explanation.",
-      "metadata": {
-        "pageNumber": 1,
-        "topic": "Topic Name",
-        "unit": "Unit Name"
-      }
-    }
-  ]
-}
-
-IMPORTANT:
-- Do NOT generate less than 20 questions
-- Do NOT generate more than 20 questions
-- Ensure questions are NOT duplicates
-- Ensure full coverage of the content
+CRITICAL RULES:
+- fullQA must contain 15 questions exactly
+- uniqueQA must contain 5 questions exactly
+- total must be exactly 20
+- no repetition across sections
+- ensure coverage across entire text
 
 CUSTOM INSTRUCTIONS:
 ${instructions}
