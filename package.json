@@ -10,10 +10,13 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.96.0",
+    "@google/generative-ai": "^0.24.1",
+    "@supabase/ssr": "^0.10.3",
+    "@supabase/supabase-js": "^2.105.4",
     "docx": "^9.6.1",
     "file-saver": "^2.0.5",
     "groq-sdk": "^1.2.0",
-    "katex": "^0.16.46",
+    "katex": "^0.16.47",
     "lucide-react": "^1.16.0",
     "next": "16.2.6",
     "pdf-parse": "^2.4.5",
@@ -24,6 +27,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/katex": "^0.16.8",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
