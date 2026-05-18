@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 
 export default function LandingPage() {
   const router = useRouter();
@@ -10,7 +11,19 @@ export default function LandingPage() {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [scrollY, setScrollY] = useState(0);
   const heroRef = useRef<HTMLDivElement>(null);
+  const [user, setUser] = useState<{ email?: string } | null>(null);
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => {
+      setUser(data.user);
+    });
+  }, []);
 
+  const handleLogout = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    setUser(null);
+  };
   useEffect(() => {
     setMounted(true);
     const handleMouse = (e: MouseEvent) => {
@@ -663,7 +676,31 @@ export default function LandingPage() {
         <div className="nav-links">
           <a href="#how" className="nav-link">How it works</a>
           <a href="#features" className="nav-link">Features</a>
-          <a href="/login" className="nav-link" style={{ color: "var(--ink)", fontWeight: 700 }}>Sign In →</a>
+
+          {user ? (
+            <>
+              <span className="nav-link" style={{ color: "var(--ink)" }}>
+                👋 {user.email?.split("@")[0]}
+              </span>
+              <button
+                className="nav-link"
+                onClick={handleLogout}
+                style={{
+                  color: "var(--accent)",
+                  fontWeight: 700,
+                  background: "none",
+                  border: "none",
+                  cursor: "none",
+                }}
+              >
+                Sign Out →
+              </button>
+            </>
+          ) : (
+            <a href="/login" className="nav-link" style={{ color: "var(--ink)", fontWeight: 700 }}>
+              Sign In →
+            </a>
+          )}
         </div>
       </nav>
 

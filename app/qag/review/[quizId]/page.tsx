@@ -14,7 +14,6 @@ function ExplanationSteps({ text }: { text: string }) {
         return <MathText text={text} className="text-sm text-blue-900 leading-6" />;
     }
 
-
     return (
         <ol className="space-y-3">
             {raw.map((step, idx) => {
@@ -40,6 +39,8 @@ export default function ReviewPage() {
     const [loading, setLoading] = useState(true);
     const [visibleCount, setVisibleCount] = useState(5);
     const [downloading, setDownloading] = useState(false);
+    const [selectedAnswers, setSelectedAnswers] = useState<Record<number, string>>({});
+
     useEffect(() => {
         fetch(`/api/qag/quiz/${quizId}`)
             .then((r) => r.json())
@@ -50,6 +51,14 @@ export default function ReviewPage() {
             .catch(() => setQuiz(null))
             .finally(() => setLoading(false));
     }, [quizId]);
+
+    const selectAnswer = (qId: number, key: string) => {
+
+        setSelectedAnswers((prev) => {
+            if (prev[qId] !== undefined) return prev;
+            return { ...prev, [qId]: key };
+        });
+    };
 
     const approveAll = async (status: "approved" | "rejected") => {
         await fetch(`/api/qag/quiz/${quizId}/approve`, {
@@ -64,48 +73,25 @@ export default function ReviewPage() {
     };
 
     const downloadDocx = async () => {
-        console.log("[downloadDocx] started");
-        console.log("[downloadDocx] quizId:", quizId);
-
         setDownloading(true);
-
         try {
-            console.log("[downloadDocx] calling API...");
             const res = await fetch(`/api/qag/quiz/${quizId}/download`);
-
-            console.log("[downloadDocx] response status:", res.status);
-
-            if (!res.ok) {
-                console.error("[downloadDocx] API failed");
-                throw new Error("Failed");
-            }
-
-            console.log("[downloadDocx] reading blob...");
+            if (!res.ok) throw new Error("Failed");
             const blob = await res.blob();
-
-            console.log("[downloadDocx] blob size:", blob.size);
-
             const url = URL.createObjectURL(blob);
-
             const a = document.createElement("a");
             a.href = url;
             a.download = `${quiz.chapter_name}_${quiz.set_type}.docx`;
-
-            console.log("[downloadDocx] triggering download:", a.download);
-
             a.click();
-
             URL.revokeObjectURL(url);
-
-            console.log("[downloadDocx] download completed");
         } catch (err) {
             console.error("[downloadDocx] error:", err);
             alert("Failed to download. Please try again.");
         } finally {
             setDownloading(false);
-            console.log("[downloadDocx] finished");
         }
     };
+
     const toggleQuestion = async (q: any, approved: boolean) => {
         await fetch(`/api/qag/question/${q.id}`, {
             method: "PATCH",
@@ -151,7 +137,7 @@ export default function ReviewPage() {
         <div className="min-h-screen bg-gray-50 py-10 px-4">
             <div className="max-w-5xl mx-auto">
 
-                {/* ── Quiz Header ── */}
+
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 mb-8">
                     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                         <div>
@@ -214,17 +200,21 @@ export default function ReviewPage() {
                     </div>
                 </div>
 
-                {/* ── Questions ── */}
+
                 <div className="space-y-8">
                     {questions.slice(0, visibleCount).map((q, i) => {
                         const badge = getStatusBadge(q.is_approved);
+                        const selectedKey = selectedAnswers[q.id];
+                        const answered = selectedKey !== undefined;
+                        const answeredCorrectly = selectedKey === q.correct_answer_text;
+
                         return (
                             <div
                                 key={`${q.id}-${q.is_approved}`}
                                 style={getCardStyle(q.is_approved)}
                                 className="bg-white rounded-2xl shadow-sm overflow-hidden"
                             >
-                                {/* Question header */}
+
                                 <div className="p-6 border-b border-gray-100">
                                     <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
                                         <div className="flex-1">
@@ -273,45 +263,92 @@ export default function ReviewPage() {
                                     </div>
                                 </div>
 
-                                {/* Options + Explanation */}
+
                                 <div className="p-6 bg-gray-50">
+
+
+                                    {!answered && (
+                                        <p className="text-xs text-gray-400 italic mb-3">
+                                            Select an option to check your answer
+                                        </p>
+                                    )}
+
+
+                                    {answered && (
+                                        <div
+                                            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold mb-4 ${answeredCorrectly
+                                                ? "bg-green-100 text-green-800"
+                                                : "bg-red-100 text-red-800"
+                                                }`}
+                                        >
+                                            {answeredCorrectly ? (
+                                                <>✓ Correct! Well done.</>
+                                            ) : (
+                                                <>✗ Incorrect. The correct answer is <strong>{q.correct_answer_text}</strong>.</>
+                                            )}
+                                        </div>
+                                    )}
+
+
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         {Object.entries(q.options || {}).map(([k, v]) => {
                                             const isCorrect = k === q.correct_answer_text;
+                                            const isSelected = k === selectedKey;
+
+
+                                            let borderColor = "#e5e7eb";
+                                            let backgroundColor = "#ffffff";
+                                            let labelBg = "#e5e7eb";
+                                            let labelColor = "#374151";
+                                            let textClass = "text-gray-700";
+
+                                            if (answered) {
+                                                if (isCorrect) {
+                                                    borderColor = "#22c55e";
+                                                    backgroundColor = "#dcfce7";
+                                                    labelBg = "#16a34a";
+                                                    labelColor = "#ffffff";
+                                                    textClass = "font-semibold text-green-900";
+                                                } else if (isSelected) {
+                                                    borderColor = "#ef4444";
+                                                    backgroundColor = "#fee2e2";
+                                                    labelBg = "#dc2626";
+                                                    labelColor = "#ffffff";
+                                                    textClass = "text-red-800";
+                                                }
+                                            }
+
                                             return (
-                                                <div
+                                                <button
                                                     key={k}
-                                                    style={{
-                                                        borderColor: isCorrect ? "#22c55e" : "#e5e7eb",
-                                                        backgroundColor: isCorrect ? "#dcfce7" : "#ffffff",
-                                                    }}
-                                                    className="rounded-xl border p-4 transition"
+                                                    onClick={() => selectAnswer(q.id, k)}
+                                                    disabled={answered}
+                                                    style={{ borderColor, backgroundColor, borderWidth: 1.5 }}
+                                                    className={`rounded-xl border p-4 text-left w-full transition-all ${!answered
+                                                        ? "hover:border-indigo-400 hover:bg-indigo-50 cursor-pointer"
+                                                        : "cursor-default"
+                                                        }`}
                                                 >
                                                     <div className="flex items-start gap-3">
                                                         <div
-                                                            style={{
-                                                                backgroundColor: isCorrect ? "#16a34a" : "#e5e7eb",
-                                                                color: isCorrect ? "#ffffff" : "#374151",
-                                                            }}
-                                                            className="min-w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0"
+                                                            style={{ backgroundColor: labelBg, color: labelColor }}
+                                                            className="min-w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 transition-colors"
                                                         >
                                                             {k}
                                                         </div>
                                                         <MathText
                                                             text={v as string}
-                                                            className={`text-sm leading-6 ${isCorrect
-                                                                ? "font-semibold text-green-900"
-                                                                : "text-gray-700"
-                                                                }`}
+                                                            className={`text-sm leading-6 ${textClass}`}
                                                         />
                                                     </div>
-                                                </div>
+                                                </button>
                                             );
                                         })}
                                     </div>
 
-                                    {q.explanation_answer && (
-                                        <div className="mt-6 bg-blue-50 border border-blue-100 rounded-xl p-4">
+
+                                    {answered && q.explanation_answer && (
+                                        <div className="mt-6 bg-blue-50 border border-blue-100 rounded-xl p-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
                                             <h3 className="font-semibold text-blue-800 mb-3 text-base">
                                                 Explanation
                                             </h3>
@@ -332,7 +369,6 @@ export default function ReviewPage() {
                         );
                     })}
 
-                    {/* Load more button */}
                     {visibleCount < questions.length && (
                         <button
                             onClick={() => setVisibleCount((c) => c + 5)}
